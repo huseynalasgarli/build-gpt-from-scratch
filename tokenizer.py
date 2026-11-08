@@ -31,18 +31,43 @@ def merge_pair(tokens, pair, new_token_id):
 
     return merged_tokens
 
-sample_tokens = list("abababab".encode("utf-8"))
+class BPETokenizer:
 
-frequencies = get_pair_frequencies(sample_tokens)
+    def __init__(self):
+        self.vocab = {
+            i: bytes([i])
+            for i in range(256)
+        }
 
-most_frequent_pair = max(frequencies, key=frequencies.get)
+        self.merges = []
 
-merged_tokens = merge_pair(
-    sample_tokens,
-    most_frequent_pair,
-    256
-)
+        def train(self, text, vocab_size):
 
-print("Pair frequencies:", frequencies)
-print("Selected pair:", most_frequent_pair)
-print("Merged tokens:", merged_tokens)
+            tokens = list(text.encode("utf-8"))
+
+            while len(self.vocab) < vocab_size:
+
+                frequencies = get_pair_frequencies(tokens)
+
+                if not frequencies:
+                    break
+
+                best_pair = max(frequencies, key=frequencies.get)
+
+                new_token_id = len(self.vocab)
+
+                tokens = merge_pair(tokens, best_pair, new_token_id)
+
+                self.vocab[new_token_id] = (
+                        self.vocab[best_pair[0]] + self.vocab[best_pair[1]]
+                )
+
+                self.merges.append((best_pair, new_token_id))
+
+tokenizer = BPETokenizer()
+
+tokenizer.train("abababab", 260)
+
+print("Vocabulary size:", len(tokenizer.vocab))
+print("Merge rules:", tokenizer.merges)
+print("New token 256:", tokenizer.vocab[256])
