@@ -56,8 +56,14 @@ class BPETokenizer:
 
             # Select the most frequent pair.
             # In a tie, Python preserves the first inserted pair.
-            best_pair = max(frequencies, key=frequencies.get)
-
+            best_pair = max(
+                frequencies,
+                key=lambda pair: (
+                    frequencies[pair],
+                    -pair[0],
+                    -pair[1]
+                )
+            )
             new_token_id = 256 + len(self.merges)
 
             tokens = merge_pair(tokens, best_pair, new_token_id)
@@ -147,3 +153,20 @@ tokenizer.save("tokenizer_test.json")
 loaded = BPETokenizer.load("tokenizer_test.json")
 
 print("Loaded correctly:", loaded.decode(loaded.encode("abababab")))
+
+
+test_tokens = [98, 97, 97, 98]
+
+frequencies = get_pair_frequencies(test_tokens)
+
+best_pair = max(
+    frequencies,
+    key=lambda pair: (
+        frequencies[pair],
+        -pair[0],
+        -pair[1]
+    )
+)
+
+print("Frequencies:", frequencies)
+print("Selected pair:", best_pair)
