@@ -1,3 +1,5 @@
+import json
+
 def get_pair_frequencies(tokens):
     pairs = {}
 
@@ -38,31 +40,93 @@ class BPETokenizer:
             i: bytes([i])
             for i in range(256)
         }
-
         self.merges = []
 
-        def train(self, text, vocab_size):
+    # Un-indented to align with __init__
+    def train(self, text, vocab_size):
 
-            tokens = list(text.encode("utf-8"))
+        tokens = list(text.encode("utf-8"))
 
-            while len(self.vocab) < vocab_size:
+        while len(self.vocab) < vocab_size:
 
-                frequencies = get_pair_frequencies(tokens)
+            frequencies = get_pair_frequencies(tokens)
 
-                if not frequencies:
-                    break
+            if not frequencies:
+                break
 
-                best_pair = max(frequencies, key=frequencies.get)
+            # Select the most frequent pair.
+            # In a tie, Python preserves the first inserted pair.
+            best_pair = max(frequencies, key=frequencies.get)
 
-                new_token_id = len(self.vocab)
+            new_token_id = 256 + len(self.merges)
 
-                tokens = merge_pair(tokens, best_pair, new_token_id)
+            tokens = merge_pair(tokens, best_pair, new_token_id)
 
-                self.vocab[new_token_id] = (
-                        self.vocab[best_pair[0]] + self.vocab[best_pair[1]]
-                )
+            self.vocab[new_token_id] = (
+                    self.vocab[best_pair[0]] +
+                    self.vocab[best_pair[1]]
+            )
 
-                self.merges.append((best_pair, new_token_id))
+            # Store only the pair, as required by the homework.
+            self.merges.append(best_pair)
+
+    def encode(self, text):
+
+        tokens = list(text.encode("utf-8"))
+
+        for k, pair in enumerate(self.merges):
+            new_token_id = 256 + k
+
+            tokens = merge_pair(
+                tokens,
+                pair,
+                new_token_id
+            )
+
+        return tokens
+
+    def decode(self, token_ids):
+
+        decoded_bytes = b""
+
+        for token_id in token_ids:
+            decoded_bytes += self.vocab[token_id]
+
+        return decoded_bytes.decode("utf-8", errors="replace")
+
+    def save(self, path):
+
+        data = {
+            "merges": [
+                list(pair)
+                for pair in self.merges
+            ]
+        }
+
+        with open(path, "w", encoding="utf-8") as file:
+            json.dump(data, file, indent=4)
+
+    @classmethod
+    def load(cls, path):
+
+        with open(path, "r", encoding="utf-8") as file:
+            data = json.load(file)
+
+        tokenizer = cls()
+
+        for k, pair in enumerate(data["merges"]):
+            pair = tuple(pair)
+            new_token_id = 256 + k
+
+            tokenizer.vocab[new_token_id] = (
+                    tokenizer.vocab[pair[0]] +
+                    tokenizer.vocab[pair[1]]
+            )
+
+            tokenizer.merges.append(pair)
+
+        return tokenizer
+
 
 tokenizer = BPETokenizer()
 
@@ -70,4 +134,16 @@ tokenizer.train("abababab", 260)
 
 print("Vocabulary size:", len(tokenizer.vocab))
 print("Merge rules:", tokenizer.merges)
-print("New token 256:", tokenizer.vocab[256])
+
+encoded = tokenizer.encode("abababab")
+decoded = tokenizer.decode(encoded)
+
+print("Encoded:", encoded)
+print("Decoded:", decoded)
+print("Correct:", decoded == "abababab")
+
+tokenizer.save("tokenizer_test.json")
+
+loaded = BPETokenizer.load("tokenizer_test.json")
+
+print("Loaded correctly:", loaded.decode(loaded.encode("abababab")))
