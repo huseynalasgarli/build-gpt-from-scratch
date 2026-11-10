@@ -42,7 +42,6 @@ class BPETokenizer:
         }
         self.merges = []
 
-    # Un-indented to align with __init__
     def train(self, text, vocab_size):
 
         tokens = list(text.encode("utf-8"))
@@ -54,8 +53,6 @@ class BPETokenizer:
             if not frequencies:
                 break
 
-            # Select the most frequent pair.
-            # In a tie, Python preserves the first inserted pair.
             best_pair = max(
                 frequencies,
                 key=lambda pair: (
@@ -73,8 +70,13 @@ class BPETokenizer:
                     self.vocab[best_pair[1]]
             )
 
-            # Store only the pair, as required by the homework.
             self.merges.append(best_pair)
+
+            if len(self.merges) % 100 == 0:
+                print(
+                    f"Completed {len(self.merges)} merges | "
+                    f"Vocabulary size: {len(self.vocab)}"
+                )
 
     def encode(self, text):
 
@@ -134,39 +136,3 @@ class BPETokenizer:
         return tokenizer
 
 
-tokenizer = BPETokenizer()
-
-tokenizer.train("abababab", 260)
-
-print("Vocabulary size:", len(tokenizer.vocab))
-print("Merge rules:", tokenizer.merges)
-
-encoded = tokenizer.encode("abababab")
-decoded = tokenizer.decode(encoded)
-
-print("Encoded:", encoded)
-print("Decoded:", decoded)
-print("Correct:", decoded == "abababab")
-
-tokenizer.save("tokenizer_test.json")
-
-loaded = BPETokenizer.load("tokenizer_test.json")
-
-print("Loaded correctly:", loaded.decode(loaded.encode("abababab")))
-
-
-test_tokens = [98, 97, 97, 98]
-
-frequencies = get_pair_frequencies(test_tokens)
-
-best_pair = max(
-    frequencies,
-    key=lambda pair: (
-        frequencies[pair],
-        -pair[0],
-        -pair[1]
-    )
-)
-
-print("Frequencies:", frequencies)
-print("Selected pair:", best_pair)
