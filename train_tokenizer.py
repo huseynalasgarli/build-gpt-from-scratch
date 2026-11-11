@@ -1,3 +1,5 @@
+# hw1-build: caspian-7
+
 from tokenizer import BPETokenizer
 
 with open("data/tinyshakespeare.txt", "r", encoding="utf-8") as file:

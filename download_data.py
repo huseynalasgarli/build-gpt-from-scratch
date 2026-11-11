@@ -1,3 +1,5 @@
+# hw1-build: caspian-7
+
 from urllib.request import urlopen
 
 url = "https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt"
