@@ -1,85 +1,253 @@
+
 # hw1-build: caspian-7
 
 import torch
-from model import GPTConfig, GPT
-from tokenizer import BPETokenizer
+import torch.nn.functional as F
 
-# Device
-device = torch.device(
-    "cuda" if torch.cuda.is_available() else "cpu"
-)
 
-# Load tokenizer
-tokenizer = BPETokenizer.load("tokenizer.json")
+# -------------------------
+# Temperature sampling
+# -------------------------
 
-# Load checkpoint
-checkpoint = torch.load(
-    "best_gpt_checkpoint.pth",
-    map_location=device,
-    weights_only=False
-)
+def sample_next_token(logits, temperature=1.0):
 
-# Initialize model
-config = GPTConfig()
-model = GPT(config).to(device)
+    if temperature < 0:
+        raise ValueError("Temperature cannot be negative")
 
-model.load_state_dict(checkpoint["model_state_dict"])
+    # Greedy decoding
+    if temperature == 0:
+        return int(torch.argmax(logits, dim=-1).item())
 
-model.eval()
+    # Adjust probabilities using temperature
+    scaled_logits = logits / temperature
 
-print("Checkpoint step:", checkpoint["step"])
-print("Validation loss:", checkpoint["best_val_loss"])
+    probabilities = F.softmax(scaled_logits, dim=-1)
 
-# Text generation
+    # Randomly select one token
+    next_token = torch.multinomial(
+        probabilities,
+        num_samples=1
+    )
+
+    return int(next_token.item())
+
+
+# -------------------------
+# Top-k sampling
+# -------------------------
+
+def apply_top_k(logits, top_k):
+
+    if top_k <= 0:
+        raise ValueError("top_k must be positive")
+
+    k = min(top_k, logits.size(-1))
+
+    top_values, _ = torch.topk(logits, k, dim=-1)
+
+    kth_value = top_values[..., -1:]
+
+    return torch.where(
+        logits < kth_value,
+        float("-inf"),
+        logits
+    )
+
+
+# -------------------------
+# Top-p sampling
+# -------------------------
+
+def apply_top_p(logits, top_p):
+
+    if not (0.0 < top_p <= 1.0):
+        raise ValueError("top_p must be in (0, 1]")
+
+    sorted_logits, sorted_indices = torch.sort(
+        logits,
+        descending=True,
+        dim=-1
+    )
+
+    sorted_probs = F.softmax(sorted_logits, dim=-1)
+
+    cumulative_probs = torch.cumsum(
+        sorted_probs,
+        dim=-1
+    )
+
+    prior_cumulative_probs = torch.zeros_like(
+        cumulative_probs
+    )
+
+    prior_cumulative_probs[..., 1:] = (
+        cumulative_probs[..., :-1]
+    )
+
+    sorted_indices_to_remove = (
+        prior_cumulative_probs >= top_p
+    )
+
+    sorted_indices_to_remove[..., 0] = False
+
+    sorted_logits = sorted_logits.masked_fill(
+        sorted_indices_to_remove,
+        float("-inf")
+    )
+
+    filtered_logits = torch.full_like(
+        logits,
+        float("-inf")
+    )
+
+    filtered_logits.scatter_(
+        dim=-1,
+        index=sorted_indices,
+        src=sorted_logits
+    )
+
+    return filtered_logits
+
+
+# -------------------------
+# Main generation function
+# -------------------------
+
 @torch.no_grad()
-def generate(model, idx, max_new_tokens):
+def generate(
+    model,
+    prompt_ids: list[int],
+    max_new_tokens: int,
+    temperature: float = 1.0,
+    top_k: int | None = None,
+    top_p: float | None = None,
+    use_cache: bool = True,
+    seed: int | None = None
+) -> list[int]:
 
-    for _ in range(max_new_tokens):
+    # 1. Validate arguments
 
-        # Keep only the last block_size tokens
-        idx_cond = idx[:, -config.block_size:]
+    if temperature < 0:
+        raise ValueError("Temperature cannot be negative")
 
-        # Forward pass
-        logits, loss = model(idx_cond)
+    if max_new_tokens < 0:
+        raise ValueError("max_new_tokens cannot be negative")
 
-        # Get predictions for the last position
-        logits = logits[:, -1, :]
+    if not prompt_ids:
+        raise ValueError("Prompt cannot be empty")
 
-        # Convert logits into probabilities
-        probabilities = torch.softmax(logits, dim=-1)
+    if top_k is not None and top_k <= 0:
+        raise ValueError("top_k must be positive")
 
-        # Sample next token
-        next_token = torch.multinomial(
-            probabilities, num_samples=1
+    if top_p is not None and not (0.0 < top_p <= 1.0):
+        raise ValueError("top_p must be in (0, 1]")
+
+    # 2. Check context window
+
+    total_length = len(prompt_ids) + max_new_tokens
+
+    if total_length > model.config.block_size:
+        raise ValueError("Generation exceeds block_size")
+
+    # 3. Set random seed
+
+    if seed is not None:
+        torch.manual_seed(seed)
+
+    # 4. Find model device
+
+    device = next(model.parameters()).device
+
+    # 5. Convert prompt into tensor
+
+    idx = torch.tensor(
+        [prompt_ids],
+        dtype=torch.long,
+        device=device
+    )
+
+    # 6. Switch model to evaluation mode
+
+    model.eval()
+
+    # 7. Initialize KV cache
+
+    past_kvs = None
+
+    # 8. Prefill phase
+
+    if use_cache:
+
+        logits, _, past_kvs = model(
+            idx,
+            past_kvs=None,
+            use_cache=True
         )
 
-        # Append new token
-        idx = torch.cat((idx, next_token), dim=1)
+    # 9. Generation loop
 
-    return idx
+    for step in range(max_new_tokens):
 
-# Starting prompt
-prompt = "First Citizen:"
+        # Get logits for the last position
 
-input_tokens = tokenizer.encode(prompt)
+        if use_cache:
+            next_logits = logits[:, -1, :]
+        else:
+            logits, _ = model(idx)
+            next_logits = logits[:, -1, :]
 
-idx = torch.tensor(
-    [input_tokens],
-    dtype=torch.long,
-    device=device
-)
+        # Remove batch dimension
 
-# Generate
-output = generate(
-    model,
-    idx,
-    max_new_tokens=300
-)
+        next_logits = next_logits.squeeze(0)
 
-# Decode
-generated_text = tokenizer.decode(
-    output[0].tolist()
-)
+        # Apply top-k first
 
-print("\nGenerated text:\n")
-print(generated_text)
+        if top_k is not None:
+            next_logits = apply_top_k(
+                next_logits,
+                top_k
+            )
+
+        # Apply top-p second
+
+        if top_p is not None:
+            next_logits = apply_top_p(
+                next_logits,
+                top_p
+            )
+
+        # Sample next token
+
+        next_token_id = sample_next_token(
+            next_logits,
+            temperature
+        )
+
+        # Convert token ID into tensor
+
+        next_token = torch.tensor(
+            [[next_token_id]],
+            dtype=torch.long,
+            device=device
+        )
+
+        # Append new token to sequence
+
+        idx = torch.cat(
+            (idx, next_token),
+            dim=1
+        )
+
+        # Update KV cache for the next iteration
+
+        if use_cache and step < max_new_tokens - 1:
+
+            logits, _, past_kvs = model(
+                next_token,
+                past_kvs=past_kvs,
+                use_cache=True
+            )
+
+    # 10. Return prompt + generated tokens
+
+    return idx[0].tolist()
