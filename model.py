@@ -42,14 +42,21 @@ class TransformerBlock(nn.Module):
     def __init__(self, config):
         super().__init__()
 
+        # First normalization
         self.ln1 = nn.LayerNorm(config.n_embd)
+
+        # Self-attention
         self.attention = CausalSelfAttentionK(config)
 
+        # Second normalization
         self.ln2 = nn.LayerNorm(config.n_embd)
+
+        # Feed-forward network
         self.mlp = MLP(config)
 
     def forward(self, x, past_kv=None, use_cache=False):
-        # Attention with residual connection
+
+        # Attention + residual connection
         attention_output, present_kv = self.attention(
             self.ln1(x),
             past_kv=past_kv,
@@ -58,7 +65,7 @@ class TransformerBlock(nn.Module):
 
         x = x + attention_output
 
-        # MLP with residual connection
+        # MLP + residual connection
         x = x + self.mlp(self.ln2(x))
 
         return x, present_kv
@@ -101,12 +108,17 @@ class CausalSelfAttentionK(nn.Module):
             1, 1, config.block_size, config.block_size
         ))
 
-    def forward(self, x, past_kv=None, use_cache=False):
+    def forward(
+            self,
+            x,
+            past_kv=None,
+            use_cache=False,
+            return_attention=False
+    ):
         B, T, C = x.shape
 
         # Calculate Q, K and V
         qkv = self.qkv(x)
-
         q, k, v = qkv.chunk(3, dim=-1)
 
         # Split into attention heads
@@ -117,7 +129,6 @@ class CausalSelfAttentionK(nn.Module):
         # Reuse previous keys and values
         if past_kv is not None:
             past_k, past_v = past_kv
-
             k = torch.cat((past_k, k), dim=2)
             v = torch.cat((past_v, v), dim=2)
 
@@ -126,7 +137,6 @@ class CausalSelfAttentionK(nn.Module):
 
         # Calculate attention scores
         scores = q @ k.transpose(-2, -1)
-
         scores = scores / (self.head_dim ** 0.5)
 
         # Apply causal mask
@@ -144,19 +154,27 @@ class CausalSelfAttentionK(nn.Module):
             float("-inf")
         )
 
-        # Attention probabilities
+        # Calculate attention probabilities
         weights = torch.softmax(scores, dim=-1)
 
+        # Preserve weights for visualization
+        attention_weights = weights if return_attention else None
+
+        # Apply dropout for attention computation
         weights = self.attn_dropout(weights)
 
         # Apply attention to values
         output = weights @ v
 
-        # Combine heads
+        # Combine attention heads
         output = output.transpose(1, 2).contiguous()
         output = output.view(B, T, C)
 
+        # Final projection
         output = self.proj(output)
+
+        if return_attention:
+            return output, present_kv, attention_weights
 
         return output, present_kv
 
@@ -207,8 +225,14 @@ class GPT(nn.Module):
             torch.nn.init.ones_(module.weight)
             torch.nn.init.zeros_(module.bias)
 
-    def forward(self, idx, targets=None, past_kvs=None, use_cache=False):
-
+    def forward(
+            self,
+            idx,
+            targets=None,
+            past_kvs=None,
+            use_cache=False,
+            return_attention=False
+    ):
         B, T = idx.shape
 
         # Determine past sequence length
@@ -236,16 +260,28 @@ class GPT(nn.Module):
 
         # Transformer blocks
         presents = []
+        all_attention_weights = []
 
         for i, block in enumerate(self.blocks):
 
             past_kv = None if past_kvs is None else past_kvs[i]
 
-            x, present_kv = block(
-                x,
-                past_kv=past_kv,
-                use_cache=use_cache
-            )
+            if return_attention:
+                x, present_kv, weights = block(
+                    x,
+                    past_kv=past_kv,
+                    use_cache=use_cache,
+                    return_attention=True
+                )
+
+                all_attention_weights.append(weights)
+
+            else:
+                x, present_kv = block(
+                    x,
+                    past_kv=past_kv,
+                    use_cache=use_cache
+                )
 
             if use_cache:
                 presents.append(present_kv)
@@ -267,8 +303,14 @@ class GPT(nn.Module):
             loss_function = nn.CrossEntropyLoss()
             loss = loss_function(logits, targets)
 
+        if use_cache and return_attention:
+            return logits, loss, presents, all_attention_weights
+
         if use_cache:
             return logits, loss, presents
+
+        if return_attention:
+            return logits, loss, all_attention_weights
 
         return logits, loss
 
