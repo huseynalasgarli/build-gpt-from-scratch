@@ -109,6 +109,25 @@ def apply_top_p(logits, top_p):
     return filtered_logits
 
 
+def apply_repetition_penalty(logits, previous_tokens, penalty):
+
+    if penalty < 1.0:
+        raise ValueError("Penalty must be >= 1.0")
+
+    if penalty == 1.0:
+        return logits
+
+    logits = logits.clone()
+
+    for token_id in set(previous_tokens.tolist()):
+
+        if logits[token_id] > 0:
+            logits[token_id] /= penalty
+        else:
+            logits[token_id] *= penalty
+
+    return logits
+
 # -------------------------
 # Main generation function
 # -------------------------
@@ -121,6 +140,7 @@ def generate(
     temperature: float = 1.0,
     top_k: int | None = None,
     top_p: float | None = None,
+    repetition_penalty: float = 1.0,
     use_cache: bool = True,
     seed: int | None = None
 ) -> list[int]:
@@ -142,6 +162,8 @@ def generate(
     if top_p is not None and not (0.0 < top_p <= 1.0):
         raise ValueError("top_p must be in (0, 1]")
 
+    if repetition_penalty < 1.0:
+        raise ValueError("repetition_penalty must be >= 1.0")
     # 2. Check context window
 
     total_length = len(prompt_ids) + max_new_tokens
@@ -200,28 +222,43 @@ def generate(
 
         next_logits = next_logits.squeeze(0)
 
-        # Apply top-k first
-
-        if top_k is not None:
-            next_logits = apply_top_k(
-                next_logits,
-                top_k
-            )
-
-        # Apply top-p second
-
-        if top_p is not None:
-            next_logits = apply_top_p(
-                next_logits,
-                top_p
-            )
-
-        # Sample next token
-
-        next_token_id = sample_next_token(
+        # 1. Repetition penalty
+        next_logits = apply_repetition_penalty(
             next_logits,
-            temperature
+            idx[0],
+            repetition_penalty
         )
+
+        # 2. Greedy decoding or temperature
+        if temperature == 0:
+
+            next_token_id = int(
+                torch.argmax(next_logits, dim=-1).item()
+            )
+
+        else:
+
+            scaled_logits = next_logits / temperature
+
+            # 3. Top-K
+            if top_k is not None:
+                scaled_logits = apply_top_k(
+                    scaled_logits,
+                    top_k
+                )
+
+            # 4. Top-P
+            if top_p is not None:
+                scaled_logits = apply_top_p(
+                    scaled_logits,
+                    top_p
+                )
+
+            # 5. Softmax + 6. Sampling
+            next_token_id = sample_next_token(
+                scaled_logits,
+                temperature=1.0
+            )
 
         # Convert token ID into tensor
 

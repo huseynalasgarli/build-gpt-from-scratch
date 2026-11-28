@@ -1,5 +1,6 @@
-import time
+
 import torch
+import time
 
 from model import GPT, GPTConfig
 from tokenizer import BPETokenizer
@@ -17,77 +18,71 @@ checkpoint = torch.load(
     weights_only=False
 )
 
-config = GPTConfig()
-model = GPT(config).to(device)
+model = GPT(GPTConfig()).to(device)
 
-model.load_state_dict(checkpoint["model_state_dict"])
+model.load_state_dict(
+    checkpoint["model_state_dict"]
+)
+
 model.eval()
 
-prompt = "First Citizen:"
-prompt_ids = tokenizer.encode(prompt)
-
-max_new_tokens = 120
-
-# -------------------------
-# Benchmark without KV cache
-# -------------------------
-
-if device.type == "cuda":
-    torch.cuda.synchronize()
-
-start = time.perf_counter()
-
-output_without_cache = generate(
-    model,
-    prompt_ids,
-    max_new_tokens,
+prompt_ids = tokenizer.encode("First Citizen:")
+# Warm-up
+generate(
+    model=model,
+    prompt_ids=prompt_ids,
+    max_new_tokens=80,
     temperature=0,
-    use_cache=False,
-    seed=42
+    use_cache=True
 )
 
-if device.type == "cuda":
-    torch.cuda.synchronize()
-
-time_without_cache = time.perf_counter() - start
-
-# -------------------------
-# Benchmark with KV cache
-# -------------------------
-
-if device.type == "cuda":
-    torch.cuda.synchronize()
-
-start = time.perf_counter()
-
-output_with_cache = generate(
-    model,
-    prompt_ids,
-    max_new_tokens,
+generate(
+    model=model,
+    prompt_ids=prompt_ids,
+    max_new_tokens=80,
     temperature=0,
-    use_cache=True,
-    seed=42
+    use_cache=False
 )
 
-if device.type == "cuda":
-    torch.cuda.synchronize()
+# Then run your existing benchmark
+def benchmark(use_cache, repetitions=5):
 
-time_with_cache = time.perf_counter() - start
+    times = []
 
-# -------------------------
-# Results
-# -------------------------
+    for _ in range(repetitions):
 
-print("Without KV cache:", time_without_cache, "seconds")
-print("With KV cache:", time_with_cache, "seconds")
+        if device.type == "cuda":
+            torch.cuda.synchronize()
+
+        start = time.perf_counter()
+
+        generate(
+            model=model,
+            prompt_ids=prompt_ids,
+            max_new_tokens=80,
+            temperature=0,
+            use_cache=use_cache
+        )
+
+        if device.type == "cuda":
+            torch.cuda.synchronize()
+
+        elapsed = time.perf_counter() - start
+
+        times.append(elapsed)
+
+    return sum(times) / len(times)
+
+
+cached_time = benchmark(True)
+uncached_time = benchmark(False)
+
+print("KV Cache benchmark")
+print("------------------")
+
+print(f"Cached average:   {cached_time:.4f} seconds")
+print(f"Uncached average: {uncached_time:.4f} seconds")
 
 print(
-    "Speedup:",
-    time_without_cache / time_with_cache,
-    "x"
-)
-
-print(
-    "Outputs identical:",
-    output_without_cache == output_with_cache
+    f"Speedup: {uncached_time / cached_time:.2f}x"
 )

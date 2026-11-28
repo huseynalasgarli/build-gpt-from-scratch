@@ -59,9 +59,8 @@ val_data = val_data.to(device)
 # -------------------------
 
 def get_batch(data):
-
     ix = torch.randint(
-        len(data) - block_size - 1,
+        len(data) - block_size,
         (batch_size,),
         device=device
     )

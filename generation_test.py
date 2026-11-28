@@ -30,6 +30,13 @@ model.load_state_dict(
 
 model.eval()
 
+
+print("Using device:", device)
+print("Model parameters:", sum(
+    p.numel() for p in model.parameters()
+))
+print("Context window:", model.config.block_size)
+
 # Encode prompt
 prompt = "First Citizen:"
 prompt_ids = tokenizer.encode(prompt)
@@ -68,3 +75,25 @@ print(
     "Reproducible:",
     output_ids == output_ids_2
 )
+
+# Test cached generation
+cached = generate(
+    model,
+    prompt_ids,
+    max_new_tokens=30,
+    temperature=0,
+    use_cache=True
+)
+
+# Test non-cached generation
+uncached = generate(
+    model,
+    prompt_ids,
+    max_new_tokens=30,
+    temperature=0,
+    use_cache=False
+)
+
+print("Cached:", cached)
+print("Uncached:", uncached)
+print("Identical:", cached == uncached)

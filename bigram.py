@@ -203,3 +203,55 @@ unseen = (validation_counts == 0).sum().item()
 
 print("Total validation transitions:", len(validation_counts))
 print("Unseen transitions:", unseen)
+
+
+print("\nLaplace Smoothing Comparison")
+print("-----------------------------")
+
+for alpha in [0.01, 0.1, 1.0, 10.0]:
+
+    smoothed_counts = counts.float() + alpha
+
+    smoothed_probs = smoothed_counts / smoothed_counts.sum(
+        dim=1,
+        keepdim=True
+    )
+
+    loss, perplexity = evaluate_bigram(
+        smoothed_probs,
+        val_data
+    )
+
+    print(
+        f"Alpha: {alpha:<5} "
+        f"Loss: {loss:.4f} "
+        f"Perplexity: {perplexity:.4f}"
+    )
+
+
+import matplotlib.pyplot as plt
+
+alphas = [0.01, 0.1, 1.0, 10.0]
+losses = []
+perplexities = []
+
+for alpha in alphas:
+    smoothed_counts = counts.float() + alpha
+    smoothed_probs = smoothed_counts / smoothed_counts.sum(
+        dim=1, keepdim=True
+    )
+
+    loss, perplexity = evaluate_bigram(smoothed_probs, val_data)
+
+    losses.append(loss)
+    perplexities.append(perplexity)
+
+plt.figure(figsize=(8, 5))
+plt.plot(alphas, losses, marker="o")
+plt.xscale("log")
+plt.xlabel("Smoothing Alpha")
+plt.ylabel("Validation Loss")
+plt.title("Effect of Laplace Smoothing on Bigram Model")
+plt.grid(True)
+plt.savefig("smoothing_comparison.png")
+plt.show()

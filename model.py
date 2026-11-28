@@ -13,6 +13,9 @@ class GPTConfig:
     n_embd: int = 128
     dropout: float = 0.1
 
+    use_position_embedding: bool = True
+    pre_layer_norm: bool = True
+
 
 class MLP(nn.Module):
 
@@ -41,6 +44,7 @@ class TransformerBlock(nn.Module):
 
     def __init__(self, config):
         super().__init__()
+        self.config = config
 
         # First normalization
         self.ln1 = nn.LayerNorm(config.n_embd)
@@ -54,22 +58,55 @@ class TransformerBlock(nn.Module):
         # Feed-forward network
         self.mlp = MLP(config)
 
-    def forward(self, x, past_kv=None, use_cache=False):
+    def forward(
+        self,
+        x,
+        past_kv=None,
+        use_cache=False,
+        return_attention=False
+    ):
+        if self.config.pre_layer_norm:
+            # Pre-LN
+            if return_attention:
+                attention_output, present_kv, attention_weights = self.attention(
+                    self.ln1(x),
+                    past_kv=past_kv,
+                    use_cache=use_cache,
+                    return_attention=True
+                )
+            else:
+                attention_output, present_kv = self.attention(
+                    self.ln1(x),
+                    past_kv=past_kv,
+                    use_cache=use_cache
+                )
 
-        # Attention + residual connection
-        attention_output, present_kv = self.attention(
-            self.ln1(x),
-            past_kv=past_kv,
-            use_cache=use_cache
-        )
+            x = x + attention_output
+            x = x + self.mlp(self.ln2(x))
 
-        x = x + attention_output
+        else:
+            # Post-LN
+            if return_attention:
+                attention_output, present_kv, attention_weights = self.attention(
+                    x,
+                    past_kv=past_kv,
+                    use_cache=use_cache,
+                    return_attention=True
+                )
+            else:
+                attention_output, present_kv = self.attention(
+                    x,
+                    past_kv=past_kv,
+                    use_cache=use_cache
+                )
 
-        # MLP + residual connection
-        x = x + self.mlp(self.ln2(x))
+            x = self.ln1(x + attention_output)
+            x = self.ln2(x + self.mlp(x))
+
+        if return_attention:
+            return x, present_kv, attention_weights
 
         return x, present_kv
-
 
 class CausalSelfAttentionK(nn.Module):
 
@@ -190,9 +227,13 @@ class GPT(nn.Module):
             config.vocab_size, config.n_embd
         )
 
-        self.position_embedding = nn.Embedding(
-            config.block_size, config.n_embd
-        )
+        if config.use_position_embedding:
+            self.position_embedding = nn.Embedding(
+                config.block_size,
+                config.n_embd
+            )
+        else:
+            self.position_embedding = None
 
         self.dropout = nn.Dropout(config.dropout)
 
@@ -247,15 +288,20 @@ class GPT(nn.Module):
         token_vectors = self.token_embedding(idx)
 
         # Position embeddings
-        positions = torch.arange(
-            past_length,
-            past_length + T,
-            device=idx.device
-        )
+        token_vectors = self.token_embedding(idx)
 
-        position_vectors = self.position_embedding(positions)
+        if self.position_embedding is not None:
+            positions = torch.arange(
+                past_length,
+                past_length + T,
+                device=idx.device
+            )
 
-        x = token_vectors + position_vectors
+            position_vectors = self.position_embedding(positions)
+            x = token_vectors + position_vectors
+        else:
+            x = token_vectors
+
         x = self.dropout(x)
 
         # Transformer blocks
@@ -315,6 +361,7 @@ class GPT(nn.Module):
         return logits, loss
 
 
+
 if __name__ == "__main__":
 
     config = GPTConfig()
@@ -322,7 +369,8 @@ if __name__ == "__main__":
 
     input_ids = torch.tensor([[10, 25, 100, 256]])
 
-    output = model(input_ids)
+    logits, loss = model(input_ids)
 
     print("Input shape:", input_ids.shape)
-    print("GPT output shape:", output.shape)
+    print("GPT output shape:", logits.shape)
+
