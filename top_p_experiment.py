@@ -27,8 +27,6 @@ checkpoint = torch.load(
     weights_only=False
 )
 
-
-# Initialize model
 config = GPTConfig()
 
 model = GPT(config).to(device)
@@ -39,14 +37,18 @@ model.load_state_dict(
 
 model.eval()
 
+print("Checkpoint step:", checkpoint["step"])
+print("Validation loss:", checkpoint["best_val_loss"])
+
 
 # Prepare prompt
 prompt = "First Citizen:"
+
 prompt_ids = tokenizer.encode(prompt)
 
 
 # Top-P experiment
-top_p_values = [None, 0.5, 0.8, 0.95]
+top_p_values = [0.5, 0.7, 0.9, 0.95, 1.0]
 
 for p in top_p_values:
 
@@ -65,4 +67,6 @@ for p in top_p_values:
         seed=42
     )
 
-    print(tokenizer.decode(output))
+    generated_text = tokenizer.decode(output)
+
+    print(generated_text)

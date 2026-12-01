@@ -8,7 +8,7 @@ attention = CausalSelfAttentionK(config)
 # One batch, four tokens, 128 dimensions
 x = torch.randn(1, 4, 128)
 
-output = attention(x)
+output, _ = attention(x)
 
 print("Input shape:", x.shape)
 print("Output shape:", output.shape)
