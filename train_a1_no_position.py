@@ -25,12 +25,12 @@ warmup_steps = 200
 eval_iters = 50
 
 log_file = "logs/a1_no_position.csv"
-checkpoint_file = "checkpoints/a1_no_position.pth"
-final_checkpoint_file = "checkpoints/a1_no_position_final.pth"
+checkpoint_file = "tests/checkpoints/a1_no_position.pth"
+final_checkpoint_file = "tests/checkpoints/a1_no_position_final.pth"
 config_file = "logs/a1_no_position_config.json"
 
 os.makedirs("logs", exist_ok=True)
-os.makedirs("checkpoints", exist_ok=True)
+os.makedirs("tests/checkpoints", exist_ok=True)
 
 device = torch.device(
     "cuda" if torch.cuda.is_available() else "cpu"

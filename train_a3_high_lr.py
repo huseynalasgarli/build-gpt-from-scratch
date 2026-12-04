@@ -25,8 +25,8 @@ warmup_steps = 200
 eval_iters = 50
 
 log_file = "logs/a3_high_lr.csv"
-checkpoint_file = "checkpoints/a3_high_lr.pth"
-final_checkpoint_file = "checkpoints/a3_high_lr_final.pth"
+checkpoint_file = "tests/checkpoints/a3_high_lr.pth"
+final_checkpoint_file = "tests/checkpoints/a3_high_lr_final.pth"
 config_file = "logs/a3_high_lr_config.json"
 
 os.makedirs(os.path.dirname(log_file), exist_ok=True)

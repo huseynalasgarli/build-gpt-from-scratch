@@ -11,10 +11,10 @@ device = torch.device(
 print("Using device:", device)
 
 # Load tokenizer
-tokenizer = BPETokenizer.load("tokenizer.json")
+tokenizer = BPETokenizer.load("../tokenizer.json")
 
 # Load validation data
-with open("data/tinyshakespeare.txt", "r", encoding="utf-8") as f:
+with open("../data/tinyshakespeare.txt", "r", encoding="utf-8") as f:
     text = f.read()
 
 split_index = int(len(text) * 0.9)
@@ -27,7 +27,7 @@ val_data = torch.tensor(
 
 # Load trained model
 checkpoint = torch.load(
-    "best_gpt_checkpoint.pth",
+    "../best_gpt_checkpoint.pth",
     map_location=device,
     weights_only=False
 )

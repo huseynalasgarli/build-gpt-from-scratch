@@ -1,5 +1,3 @@
-# hw1-build: caspian-7
-
 from dataclasses import dataclass
 import torch
 import torch.nn as nn
@@ -46,16 +44,12 @@ class TransformerBlock(nn.Module):
         super().__init__()
         self.config = config
 
-        # First normalization
         self.ln1 = nn.LayerNorm(config.n_embd)
 
-        # Self-attention
         self.attention = CausalSelfAttentionK(config)
 
-        # Second normalization
         self.ln2 = nn.LayerNorm(config.n_embd)
 
-        # Feed-forward network
         self.mlp = MLP(config)
 
     def forward(
@@ -66,7 +60,6 @@ class TransformerBlock(nn.Module):
         return_attention=False
     ):
         if self.config.pre_layer_norm:
-            # Pre-LN
             if return_attention:
                 attention_output, present_kv, attention_weights = self.attention(
                     self.ln1(x),
@@ -85,7 +78,6 @@ class TransformerBlock(nn.Module):
             x = x + self.mlp(self.ln2(x))
 
         else:
-            # Post-LN
             if return_attention:
                 attention_output, present_kv, attention_weights = self.attention(
                     x,
@@ -116,27 +108,22 @@ class CausalSelfAttentionK(nn.Module):
         self.n_head = config.n_head
         self.n_embd = config.n_embd
 
-        # Dimension of each attention head
         self.head_dim = config.n_embd // config.n_head
 
-        # Generate Query, Key and Value together
         self.qkv = nn.Linear(
             config.n_embd,
             3 * config.n_embd,
             bias=False
         )
 
-        # Output projection
         self.proj = nn.Linear(
             config.n_embd,
             config.n_embd,
             bias=False
         )
 
-        # Attention dropout
         self.attn_dropout = nn.Dropout(config.dropout)
 
-        # Causal mask
         mask = torch.tril(
             torch.ones(config.block_size, config.block_size)
         )
@@ -154,29 +141,23 @@ class CausalSelfAttentionK(nn.Module):
     ):
         B, T, C = x.shape
 
-        # Calculate Q, K and V
         qkv = self.qkv(x)
         q, k, v = qkv.chunk(3, dim=-1)
 
-        # Split into attention heads
         q = q.view(B, T, self.n_head, self.head_dim).transpose(1, 2)
         k = k.view(B, T, self.n_head, self.head_dim).transpose(1, 2)
         v = v.view(B, T, self.n_head, self.head_dim).transpose(1, 2)
 
-        # Reuse previous keys and values
         if past_kv is not None:
             past_k, past_v = past_kv
             k = torch.cat((past_k, k), dim=2)
             v = torch.cat((past_v, v), dim=2)
 
-        # Save current keys and values
         present_kv = (k, v) if use_cache else None
 
-        # Calculate attention scores
         scores = q @ k.transpose(-2, -1)
         scores = scores / (self.head_dim ** 0.5)
 
-        # Apply causal mask
         past_length = k.size(2) - T
 
         mask = self.mask[
@@ -191,23 +172,17 @@ class CausalSelfAttentionK(nn.Module):
             float("-inf")
         )
 
-        # Calculate attention probabilities
         weights = torch.softmax(scores, dim=-1)
 
-        # Preserve weights for visualization
         attention_weights = weights if return_attention else None
 
-        # Apply dropout for attention computation
         weights = self.attn_dropout(weights)
 
-        # Apply attention to values
         output = weights @ v
 
-        # Combine attention heads
         output = output.transpose(1, 2).contiguous()
         output = output.view(B, T, C)
 
-        # Final projection
         output = self.proj(output)
 
         if return_attention:
@@ -249,10 +224,8 @@ class GPT(nn.Module):
             bias=False
         )
 
-        # Tie input and output embeddings
         self.lm_head.weight = self.token_embedding.weight
 
-        # Initialize weights
         self.apply(self._init_weights)
 
     def _init_weights(self, module):
@@ -276,7 +249,6 @@ class GPT(nn.Module):
     ):
         B, T = idx.shape
 
-        # Determine past sequence length
         past_length = 0
 
         if past_kvs is not None:
@@ -284,10 +256,8 @@ class GPT(nn.Module):
 
         if past_length + T > self.config.block_size:
             raise ValueError("Sequence length exceeds block_size")
-        # Token embeddings
         token_vectors = self.token_embedding(idx)
 
-        # Position embeddings
         token_vectors = self.token_embedding(idx)
 
         if self.position_embedding is not None:
@@ -304,7 +274,6 @@ class GPT(nn.Module):
 
         x = self.dropout(x)
 
-        # Transformer blocks
         presents = []
         all_attention_weights = []
 
@@ -332,7 +301,6 @@ class GPT(nn.Module):
             if use_cache:
                 presents.append(present_kv)
 
-        # Final normalization
         x = self.ln_f(x)
 
         # Language model head

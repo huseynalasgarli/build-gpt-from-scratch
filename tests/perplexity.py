@@ -12,7 +12,7 @@ device = torch.device(
 )
 
 checkpoint = torch.load(
-    "best_gpt_checkpoint.pth",
+    "../best_gpt_checkpoint.pth",
     map_location=device,
     weights_only=False
 )

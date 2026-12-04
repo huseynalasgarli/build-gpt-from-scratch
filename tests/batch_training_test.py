@@ -4,10 +4,10 @@ import torch
 # Load your trained tokenizer
 from tokenizer import BPETokenizer
 
-tokenizer = BPETokenizer.load("tokenizer.json")
+tokenizer = BPETokenizer.load("../tokenizer.json")
 
 # Read dataset
-with open("data/tinyshakespeare.txt", "r", encoding="utf-8") as file:
+with open("../data/tinyshakespeare.txt", "r", encoding="utf-8") as file:
     text = file.read()
 
 # Split 90% training, 10% holdout

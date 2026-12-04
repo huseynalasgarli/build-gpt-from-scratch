@@ -31,7 +31,7 @@ tokenizer = BPETokenizer.load("tokenizer.json")
 # -------------------------
 
 checkpoint = torch.load(
-    "checkpoints/m_model.pth",
+    "tests/checkpoints/m_model.pth",
     map_location=device,
     weights_only=False
 )

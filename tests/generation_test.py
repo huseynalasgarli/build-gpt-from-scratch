@@ -1,4 +1,3 @@
-# hw1-build: caspian-7
 
 import torch
 
@@ -10,12 +9,10 @@ device = torch.device(
     "cuda" if torch.cuda.is_available() else "cpu"
 )
 
-# Load tokenizer
-tokenizer = BPETokenizer.load("tokenizer.json")
+tokenizer = BPETokenizer.load("../tokenizer.json")
 
-# Load checkpoint
 checkpoint = torch.load(
-    "best_gpt_checkpoint.pth",
+    "../best_gpt_checkpoint.pth",
     map_location=device,
     weights_only=False
 )
@@ -37,11 +34,9 @@ print("Model parameters:", sum(
 ))
 print("Context window:", model.config.block_size)
 
-# Encode prompt
 prompt = "First Citizen:"
 prompt_ids = tokenizer.encode(prompt)
 
-# Generate text
 output_ids = generate(
     model=model,
     prompt_ids=prompt_ids,
@@ -53,7 +48,6 @@ output_ids = generate(
     seed=42
 )
 
-# Decode
 generated_text = tokenizer.decode(output_ids)
 
 print("Generated text:")
@@ -76,7 +70,6 @@ print(
     output_ids == output_ids_2
 )
 
-# Test cached generation
 cached = generate(
     model,
     prompt_ids,
@@ -85,7 +78,6 @@ cached = generate(
     use_cache=True
 )
 
-# Test non-cached generation
 uncached = generate(
     model,
     prompt_ids,
