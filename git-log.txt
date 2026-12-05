@@ -1,0 +1,131 @@
+commit 60c014ccb04310baca69f3d4eea50aafd2e6d67b
+Author: huseynalasgarli <huseynlsgrli9@gmail.com>
+Date:   Sat Dec 5 02:14:49 2026 +0400
+
+    .
+
+commit e1f754f1217af62628e01931bd58275f4c2523f6
+Author: huseynalasgarli <huseynlsgrli9@gmail.com>
+Date:   Tue Dec 1 23:46:59 2026 +0400
+
+    attention_test
+
+commit d942790c99e569064d1ffe9351b64aa7c4f4e66e
+Author: huseynalasgarli <huseynlsgrli9@gmail.com>
+Date:   Sat Nov 28 23:44:41 2026 +0400
+
+    part e
+
+commit d4fe032cf5b648d34e837406765b46cc199b14c2
+Author: huseynalasgarli <huseynlsgrli9@gmail.com>
+Date:   Sat Nov 28 23:44:34 2026 +0400
+
+    part e
+
+commit c7f76ac70b066168359dca83fb056235d9ad144b
+Author: huseynalasgarli <huseynlsgrli9@gmail.com>
+Date:   Thu Nov 26 06:07:54 2026 +0400
+
+    transformer block test
+
+commit e2b9887dd589dc0af39cc3d6be00eb79e073732c
+Author: huseynalasgarli <huseynlsgrli9@gmail.com>
+Date:   Thu Nov 26 06:07:48 2026 +0400
+
+    transformer block test
+
+commit 06f13604ca2a8c8d4e62cd4036f7b05ab215b296
+Author: huseynalasgarli <huseynlsgrli9@gmail.com>
+Date:   Wed Nov 25 02:53:42 2026 +0400
+
+    evaluate
+
+commit 6b7c18632fee4ac45710a8988fb31b0b4c2520fa
+Author: huseynalasgarli <huseynlsgrli9@gmail.com>
+Date:   Tue Nov 24 05:28:06 2026 +0400
+
+    top_p_experimetn
+
+commit ffce6263262b87990aef87ed352fc14de0a2b037
+Author: huseynalasgarli <huseynlsgrli9@gmail.com>
+Date:   Sun Nov 22 23:04:21 2026 +0400
+
+    addingcsv and json
+
+commit f18e89e8a265138fcc18c56cca2ccff9b375a668
+Author: huseynalasgarli <huseynlsgrli9@gmail.com>
+Date:   Sat Nov 21 08:02:40 2026 +0400
+
+    addingcsv and json
+
+commit 2b2b77fcb5a895f3ce118fd9796fa43b229d9e20
+Author: huseynalasgarli <huseynlsgrli9@gmail.com>
+Date:   Tue Nov 17 00:46:57 2026 +0400
+
+    test optimizer
+
+commit 7e95a9bfe7682b0849f9c8cfe5e037ea52f1db72
+Author: huseynalasgarli <huseynlsgrli9@gmail.com>
+Date:   Mon Nov 16 04:52:57 2026 +0400
+
+    causal mask test
+
+commit 986d8400ba4e3400f36ed2d168e09691d33adda5
+Author: huseynalasgarli <huseynlsgrli9@gmail.com>
+Date:   Mon Nov 16 04:52:54 2026 +0400
+
+    causal mask test
+
+commit 98441ef6f11eff14e98742020a3e3069351f6eb6
+Author: huseynalasgarli <huseynlsgrli9@gmail.com>
+Date:   Wed Nov 11 22:15:20 2026 +0400
+
+    .
+
+commit 4c1b7f73c6c364e975b003e15493237ef3b6dcc0
+Author: huseynalasgarli <huseynlsgrli9@gmail.com>
+Date:   Wed Nov 11 22:15:03 2026 +0400
+
+    .
+
+commit 09f1d1c02ebb267f81c5dc6966460678c7b690ef
+Author: huseynalasgarli <huseynlsgrli9@gmail.com>
+Date:   Tue Nov 10 20:13:45 2026 +0400
+
+    learning bpe
+
+commit 2f587b7505b2cc5f19bf44e739539f2d5a56ca8f
+Author: huseynalasgarli <huseynlsgrli9@gmail.com>
+Date:   Tue Nov 10 20:13:27 2026 +0400
+
+    learning bpe
+
+commit 3cec3461f6bc05167cf66009151da8c910eb2af7
+Author: huseynalasgarli <huseynlsgrli9@gmail.com>
+Date:   Tue Nov 10 01:18:36 2026 +0400
+
+    learning bpe
+
+commit 55f4567492aaf34acd27bdbdea196bedda540c6a
+Author: huseynalasgarli <huseynlsgrli9@gmail.com>
+Date:   Mon Nov 9 23:22:58 2026 +0400
+
+    learning bpe
+
+commit eb36def932b3d8b69a5d3cc757778b4ec28478fc
+Author: huseynalasgarli <huseynlsgrli9@gmail.com>
+Date:   Sun Nov 8 20:18:45 2026 +0400
+
+    learning bpe
+
+commit 81c37ae044990b153ff1e6d0a5a528e0a4e9a4ad
+Author: huseynalasgarli <huseynlsgrli9@gmail.com>
+Date:   Wed Nov 4 03:36:51 2026 +0400
+
+    learning bpe
+
+commit 04a6a34fc23e904fd6d9a7de20ad318af9c4bd70
+Author: huseynalasgarli <huseynlsgrli9@gmail.com>
+Date:   Tue Nov 3 02:31:17 2026 +0400
+
+    Initial commit

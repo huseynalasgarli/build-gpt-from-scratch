@@ -1,0 +1,30 @@
+=== sample 1 (run L, temperature 0.8, seed 1, 120 new tokens) ===
+First Citizen: he did he being acccessary for our service of
+Ra bowarding by his fortune and unto the sealth,
+carry 'Call' blut, and the best season
+Of Overil wars' blowing struck haired at
+In our army-milding, these honour'd ped
+With pure of bloody with fresh and lockss,
+Her roop'd 
+
+=== sample 2 (run L, temperature 0.8, seed 2, 120 new tokens) ===
+First Citizen: they are made it had most thee.
+You say there: here have been call'd you at gone:
+He could turn it: for him our way
+More honours revenge to my pair:
+But when you, let him speak spake my love to us.
+How you loath, you think say so much made wis
+You must think, which you have late contented
+Our unto your grace. Thus C
+
+=== sample 3 (run L, temperature 0.8, seed 3, 120 new tokens) ===
+First Citizen: this is not fast he may have cut read
+The trial of the state and
+mer honour from her: they shall have had rather further
+himself in this pleasure.
+
+POLIXENES:
+'Tis not like the business.
+I'll warrant you affter my body
+Before I wither yet then: bid me happised.
+If you say the a give act of Cabs. Take wise, the poin

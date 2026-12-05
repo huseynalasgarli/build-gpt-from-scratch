@@ -1,100 +1,128 @@
-# Build GPT from Scratch
+# HW1 - Build a GPT from Scratch
 
-A small, educational GPT-style (decoder-only Transformer) language model written from scratch in Python and PyTorch, trained on the Tiny Shakespeare corpus with a custom byte-pair-encoding (BPE) tokenizer.
-
-This is a learning project, not a production-scale model. The baseline has 936,192 parameters, a 128-token context, and is trained for 3,000 steps on about 0.4 million tokens.
-
-The full write-up is in `GPT_From_Scratch_Technical_Report.pdf` / `.docx`.
-
-## What is implemented
-
-- **Tokenizer** (`tokenizer.py`): byte-level BPE, 256 byte tokens + 768 merges = 1,024 tokens; trained on the training split only.
-- **Model** (`model.py`): token and learned positional embeddings, multi-head causal self-attention, GELU MLP, LayerNorm (pre-LN, post-LN option), residual connections, dropout, tied output head, optional KV cache.
-- **Training** (`train.py` and the experiment scripts): AdamW, linear warmup + cosine decay to 10% of peak, gradient clipping, periodic evaluation, best-checkpoint saving.
-- **Bigram baseline** (`bigram.py`): count-based model with Laplace smoothing.
-- **Generation** (`generate.py`, `sampling.py`): temperature, top-K, top-P, repetition penalty, KV cache.
-
-## Setup
-
-Python with PyTorch, NumPy, Pandas and Matplotlib. A CUDA GPU is optional but recommended.
-Reported environment (author-reported): PyTorch 2.15.0+cu132, NVIDIA GeForce RTX 4060 Laptop GPU, PyCharm.
-
-```
-pip install torch numpy pandas matplotlib
-```
-
-## How to reproduce
-
-```
-python download_data.py          # downloads data/tinyshakespeare.txt
-python train_tokenizer.py        # writes tokenizer.json
-python test_tokenizer.py         # encode/decode round-trip check
-python train.py                  # original baseline -> best_gpt_checkpoint.pth, training_log.csv
-python training_analysis.py      # -> training_loss.png
-```
-
-Model-size and hyperparameter experiments (each writes `logs/<run>.csv`, `logs/<run>_config.json` and `tests/checkpoints/<run>*.pth`):
-
-```
-python s_model.py   python m_model.py   python l_model.py
-python train_a1_no_position.py   python train_a2_post_ln.py   python train_a3_high_lr.py
-python a5_no_dropout.py
-```
-
-Then combine and plot:
-
-```
-python combine_runs.py               # -> runs.csv
-python compare_experiments.py        # results table
-python combined_validation_plot.py   # -> combined_validation_loss.png
-python model_sized_comparison.py     # -> model_size_comparison.png
-python bigram.py                     # bigram statistics, smoothing results, bigram figures
-```
-
-Generation, attention and inference:
-
-```
-python temperature_experiment.py
-python top_k_experiment.py
-python top_p_experiment.py
-python test_repetition_penalty.py
-python test_attention.py             # -> all_attention_heads.png
-python kv_cache_test.py
-python kv_cache_benchmark.py
-```
+A small GPT-style language model written from scratch in PyTorch: byte-level BPE tokenizer, decoder-only model,
+training pipeline, KV-cache generation, a bigram baseline and eight controlled experiments on Tiny Shakespeare.
+Everything is under 5M parameters and runs on a free Colab T4.
 
 ## Project layout
 
-| Path | Purpose |
+| File / folder | Part | Purpose |
+|---|---|---|
+| `tokenizer.py` | A | `BPETokenizer`: `train`, `encode`, `decode`, `save`, `load`, `merges` |
+| `model.py` | B | `GPTConfig`, `CausalSelfAttentionK`, `GPT` (`forward`, `num_params`) |
+| `train.py` | C | Training pipeline, run with `--config` |
+| `bigram.py` | C | Add-one bigram baseline, writes the `bigram` row of `runs.csv` |
+| `generate.py` | D | `generate(...)` with KV cache, temperature, top-k, top-p |
+| `tokenizer.json` | A | Trained tokenizer (1024 tokens = 256 bytes + 768 merges) |
+| `configs/` | E | One JSON per run: S, M, L, A1-A5 |
+| `logs/` | C/E | One CSV per run (created by `train.py`) |
+| `runs.csv` | C/E | One row per finished run plus `bigram` |
+| `data/input.txt` | - | Tiny Shakespeare (downloaded automatically if missing) |
+| `tools/`, `tests/` | - | Helper scripts and checks, **not** part of the submission |
+| `checkpoints/`, `cache/`, `figures/` | - | Created while running, **not** submitted |
+
+## Quick start
+
+```
+pip install torch numpy matplotlib
+python tests/test_tokenizer_only.py      # tokenizer checks (no torch needed)
+python tests/test_interfaces.py          # model, cache, top-k/top-p, LR schedule
+python bigram.py                         # baseline -> runs.csv
+python train.py --config configs/M.json  # one run
+./run_all.sh                             # bigram + S, M, L, A1-A5 + figures
+```
+
+After the runs:
+```
+python tools/make_figures.py   # figures/fig1_holdout_curves.png, fig2_scaling.png, prints numbers sheet
+python tools/make_samples.py   # R4: 3 samples, 120 tokens, run L, temperature 0.8 -> samples.txt
+python tools/bench_kv.py       # KV-cache speed-up for 120 new tokens on model M
+python tools/r5_merges.py      # R5: first 10 merges and bytes per token on the holdout shard
+python tools/check_submission.py
+python tools/make_submission.py --name "Firstname Surname"
+```
+
+## Data and split
+The text is read as UTF-8 and split by characters: first 90% = training text, last 10% = holdout shard
+(1,003,854 / 111,540 characters). The tokenizer is trained on the training text only. Token ids are computed once
+and cached in `cache/`.
+
+## Tokenizer (`tokenizer.py`)
+Byte-level BPE over the whole byte sequence (no pre-splitting). Merge k gets id 256+k; occurrences are replaced left
+to right without overlap. Ties are broken by the smallest first id, then the smallest second id (rule A4).
+`train(text, vocab_size, tie_break="first_occurrence")` switches to the alternative tie rule mentioned in the
+homework's implementation note (see `OPEN_ISSUES.md`).
+
+## Model (`model.py`)
+Pre-LN decoder-only model: learned token + position embeddings, dropout, `L` blocks
+(`x = x + Attn(LN1(x))`, `x = x + MLP(LN2(x))`), final LayerNorm, output layer tied to the token embedding.
+Attention is written by hand: one `Linear(d, 3d)` for Q, K, V, scaled scores, causal mask, softmax, dropout,
+output projection. No bias in Linear layers; GELU uses the tanh approximation; weights ~ N(0, 0.02).
+`num_params()` counts unique parameters and equals `V*d + T*d + L*(12*d^2 + 4*d) + 2*d`
+(936,192 for model M).
+
+`forward(idx, targets=None)` returns `(logits [B, T, V], loss)`. The extra arguments `past_kvs` and `use_cache`
+(used by the KV cache) return a third value, the per-layer keys and values.
+
+Ablation switches in `GPTConfig`: `use_position_embedding=False` (A1) and `pre_layer_norm=False` (A2, post-LN).
+
+## Training (`train.py`)
+`python train.py --config configs/M.json` reads these keys: `run_id, n_layer, n_head, n_embd, block_size, dropout,
+batch_size, max_steps, max_lr, warmup_steps, eval_interval, seed, ablation`.
+
+- AdamW, betas (0.9, 0.95); weight decay 0.1 only on parameters with 2 or more dimensions.
+- Learning rate: linear warm-up from 0 to `max_lr`, then cosine decay to `0.1 * max_lr` at `max_steps`.
+  **The warm-up is always 137 steps** (required by the homework text); a different `warmup_steps` in a config is
+  ignored and a note is printed.
+- Global gradient-norm clipping at 1.0.
+- Every `eval_interval` steps (and at the last step) the model is evaluated in eval mode on 50 random training
+  and 50 random holdout batches. The same 50 batches are used at every evaluation, so values are comparable across steps.
+- Best-holdout checkpoint -> `checkpoints/<run_id>.pt`.
+- `logs/<run_id>.csv`: `step, train_loss, val_loss, lr, tokens_seen`
+  (`val_loss` is the loss on the holdout shard).
+- `runs.csv`: `run_id, n_layer, n_head, n_embd, block_size, max_lr, max_steps, ablation, params, best_val_loss,
+  final_train_loss, tokens_per_sec, wall_time_min`. A row with the same `run_id` is replaced; a `runs.csv` in another
+  format is moved to `runs.csv.old`.
+- A run whose loss becomes NaN/inf stops, keeps its log and still gets a row (diverged runs are valid results).
+
+`ablation` values that change the model: `no_position`, `post_ln`. Other values (`none`, `high_lr`, `no_dropout`,
+`high_dropout`) are labels only; the change itself is in the other config keys.
+
+## Runs
+
+| run | change relative to M |
 |---|---|
-| `model.py`, `tokenizer.py`, `generate.py`, `sampling.py` | Core implementation |
-| `train.py`, `s_model.py`, `m_model.py`, `l_model.py`, `train_a*.py`, `a5_no_dropout.py` | Training scripts |
-| `data/` | Tiny Shakespeare text |
-| `logs/` | Per-run loss logs and configurations |
-| `tests/checkpoints/` | Saved model weights per experiment |
-| `runs.csv` | Combined log of all nine experiments |
-| `*.png` | Figures used in the report |
+| S | 2 layers, 2 heads, d = 64 |
+| M | 4 layers, 4 heads, d = 128 (reference) |
+| L | 6 layers, 6 heads, d = 192 |
+| A1 | no position embedding |
+| A2 | post-LN |
+| A3 | max_lr = 1e-2 |
+| A4 | dropout 0.0 |
+| A5 | dropout 0.2 |
 
-## Key results (single seed, step 3,000)
+## Baseline (`bigram.py`)
+Counts of token pairs on the training ids, add-one smoothing, loss in nats per token. Add-one holdout loss is
+4.9261, so the best GPT must reach 4.4335 or lower (10% below the baseline).
 
-| Model / experiment | Validation loss |
-|---|---:|
-| A3 - High Learning Rate | 3.6578 |
-| Large GPT | 3.6909 |
-| Medium GPT (baseline) | 3.7550 |
-| A2 - Post-LayerNorm | 3.7885 |
-| A5 - No Dropout | 3.7962 |
-| A4 - No Dropout (High LR) | 3.8057 |
-| A4 - High Dropout | 3.8431 |
-| A1 - No Position Embeddings | 3.9093 |
-| Small GPT | 4.2715 |
-| Bigram, Laplace α = 0.1 | 4.4578 |
+## Inference (`generate.py`)
+```python
+generate(model, prompt_ids, max_new_tokens, temperature=1.0, top_k=None, top_p=None,
+         use_cache=True, seed=None) -> list[int]      # prompt_ids + new ids
+```
+- `temperature=0` is greedy arg-max. Otherwise logits are divided by the temperature, then top-k is applied,
+  then top-p (the smallest set of most likely tokens whose probability is at least p; at least one token is kept).
+- With `use_cache=True` the prompt is processed once, then only the newest token goes through the model while
+  the keys/values of earlier positions are reused. Greedy output is identical with and without the cache.
+- `prompt + max_new_tokens` must not exceed `block_size` (a `ValueError` is raised).
+- `seed` makes sampling reproducible.
 
-KV cache (120 tokens): 1.17x faster, identical output.
+## Rules followed
+Only the allowed PyTorch building blocks are used (`nn.Module`, `nn.Linear`, `nn.Embedding`, `nn.LayerNorm`,
+`nn.Dropout`, `F.gelu`, `F.softmax`, `F.cross_entropy`, `torch.optim.AdamW`); attention is written by hand.
+Every `.py` file starts with `# hw1-build: caspian-7`. Modules have no side effects on import.
 
-## Notes and caveats
-
-- The original baseline (`train.py`, warmup 137 steps) and the Medium GPT in the experiments (`m_model.py`, warmup 200 steps) are two separate runs, with validation losses 3.7514 and 3.7550.
-- `a4_no_dropout` used dropout 0 **and** peak learning rate 0.01, so it is not a clean dropout comparison.
-- All results are single-seed on one small dataset; small differences should not be over-interpreted.
-- The validation set (last 10% of the text) was also used for checkpoint selection; there is no separate test set.
+## Known caveats
+See `OPEN_ISSUES.md` (tie rule, warm-up 137 vs 200, attention clarification). The model, training and generation
+code was written without being executed by the author of this README's tooling, so run `tests/test_interfaces.py`
+before starting the long runs.

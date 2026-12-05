@@ -1,257 +1,51 @@
-# hw1-build: caspian-7
-
-import torch
+import argparse
 import math
-from tokenizer import BPETokenizer
-import matplotlib.pyplot as plt
 
-# -------------------------
-# Configuration
-# -------------------------
+import numpy as np
 
-device = torch.device(
-    "cuda" if torch.cuda.is_available() else "cpu"
-)
+from train import get_token_ids, update_runs_csv
 
-print("Using device:", device)
 
-# -------------------------
-# Load tokenizer
-# -------------------------
+def bigram_counts(ids, vocab_size):
+    pair_index = ids[:-1] * vocab_size + ids[1:]
+    return np.bincount(pair_index, minlength=vocab_size * vocab_size).reshape(vocab_size, vocab_size)
 
-tokenizer = BPETokenizer.load("tokenizer.json")
 
-vocab_size = len(tokenizer.vocab)
+def bigram_loss(counts, ids, alpha=1.0):
+    vocab_size = counts.shape[0]
+    smoothed = counts + alpha
+    probs = smoothed / smoothed.sum(axis=1, keepdims=True)
+    chosen = probs[ids[:-1], ids[1:]]
+    return float(-np.log(chosen).mean())
 
-print("Vocabulary size:", vocab_size)
 
-# -------------------------
-# Load dataset
-# -------------------------
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--data", default="data/input.txt")
+    parser.add_argument("--tokenizer", default="tokenizer.json")
+    parser.add_argument("--runs-csv", default="runs.csv")
+    args = parser.parse_args()
 
-with open("data/tinyshakespeare.txt", "r", encoding="utf-8") as f:
-    text = f.read()
+    tokenizer, train_ids, val_ids = get_token_ids(args.data, args.tokenizer)
+    vocab_size = len(tokenizer.vocab)
 
-split_index = int(len(text) * 0.9)
+    counts = bigram_counts(train_ids, vocab_size)
+    train_loss = bigram_loss(counts, train_ids, alpha=1.0)
+    val_loss = bigram_loss(counts, val_ids, alpha=1.0)
 
-train_text = text[:split_index]
-val_text = text[split_index:]
+    print(f"bigram (add-one) train loss: {train_loss:.4f} nats/token")
+    print(f"bigram (add-one) holdout loss: {val_loss:.4f} nats/token "
+          f"(perplexity {math.exp(val_loss):.2f})")
+    print(f"a GPT must reach a holdout loss <= {0.9 * val_loss:.4f} (10% lower)")
 
-# Encode text
-train_data = torch.tensor(
-    tokenizer.encode(train_text),
-    dtype=torch.long
-)
-# Previous token and the token that follows it
-previous_tokens = train_data[:-1]
-next_tokens = train_data[1:]
+    update_runs_csv(args.runs_csv, {
+        "run_id": "bigram", "n_layer": 0, "n_head": 0, "n_embd": 0, "block_size": 1,
+        "max_lr": 0, "max_steps": 0, "ablation": "none",
+        "params": vocab_size * vocab_size,          # size of the count table
+        "best_val_loss": f"{val_loss:.6f}", "final_train_loss": f"{train_loss:.6f}",
+        "tokens_per_sec": 0, "wall_time_min": 0,
+    })
 
-# Count every possible token-to-token transition
-counts = torch.bincount(
-    previous_tokens * vocab_size + next_tokens,
-    minlength=vocab_size * vocab_size
-).reshape(vocab_size, vocab_size)
 
-print("Transition matrix shape:", counts.shape)
-print("Total transitions:", counts.sum().item())
-print("Non-zero transitions:", (counts > 0).sum().item())
-
-
-val_data = torch.tensor(
-    tokenizer.encode(val_text),
-    dtype=torch.long
-)
-
-print("Training tokens:", len(train_data))
-print("Validation tokens:", len(val_data))
-
-# -------------------------
-# Visualize transition matrix
-# -------------------------
-
-plt.figure(figsize=(10, 8))
-
-plt.imshow(
-    torch.log1p(counts).cpu().numpy(),
-    aspect="auto",
-    cmap="viridis"
-)
-
-plt.colorbar(label="Log(Transition Count + 1)")
-
-plt.xlabel("Next Token")
-plt.ylabel("Previous Token")
-plt.title("Bigram Transition Matrix")
-
-plt.tight_layout()
-plt.savefig("bigram_matrix.png")
-plt.show()
-
-
-# Find the 20 most frequent transitions
-top_counts = torch.topk(counts.flatten(), k=20)
-
-print("\nTop 20 most frequent transitions:")
-print("-" * 50)
-
-for count, index in zip(top_counts.values, top_counts.indices):
-    previous_token = (index // vocab_size).item()
-    next_token = (index % vocab_size).item()
-
-    print(
-        f"{previous_token} -> {next_token}: "
-        f"{count.item()} occurrences"
-    )
-
-
-print("\nDecoded transitions:")
-print("-" * 50)
-
-for count, index in zip(top_counts.values, top_counts.indices):
-
-    previous_token = (index // vocab_size).item()
-    next_token = (index % vocab_size).item()
-
-    previous_text = tokenizer.decode([previous_token])
-    next_text = tokenizer.decode([next_token])
-
-    print(
-        f"'{previous_text}' -> '{next_text}': "
-        f"{count.item()} occurrences"
-    )
-
-
-
-# -------------------------
-# Original Bigram (No Smoothing)
-# -------------------------
-
-row_totals = counts.sum(dim=1, keepdim=True)
-
-original_probs = counts.float() / row_totals.clamp(min=1)
-
-# -------------------------
-# Laplace Smoothing
-# -------------------------
-
-alpha = 1.0
-
-smoothed_counts = counts.float() + alpha
-
-smoothed_probs = smoothed_counts / smoothed_counts.sum(
-    dim=1,
-    keepdim=True
-)
-
-# -------------------------
-# Evaluation
-# -------------------------
-
-@torch.no_grad()
-def evaluate_bigram(prob_matrix, data):
-
-    previous = data[:-1]
-    next_tokens = data[1:]
-
-    selected_probs = prob_matrix[previous, next_tokens]
-
-    # Zero probability means infinite loss
-    if (selected_probs == 0).any():
-        return float("inf"), float("inf")
-
-    loss = -torch.log(selected_probs).mean()
-    perplexity = torch.exp(loss)
-
-    return loss.item(), perplexity.item()
-
-
-original_loss, original_ppl = evaluate_bigram(
-    original_probs, val_data
-)
-
-smooth_loss, smooth_ppl = evaluate_bigram(
-    smoothed_probs, val_data
-)
-
-print("\nBigram Comparison")
-print("-----------------")
-print(f"Original loss: {original_loss}")
-print(f"Original perplexity: {original_ppl}")
-print(f"Smoothed loss: {smooth_loss}")
-print(f"Smoothed perplexity: {smooth_ppl}")
-
-print("\nProbability checks:")
-print("Original zero probabilities:",
-      (original_probs == 0).sum().item())
-
-print("Smoothed zero probabilities:",
-      (smoothed_probs == 0).sum().item())
-
-print("Maximum difference:",
-      (original_probs - smoothed_probs).abs().max().item())
-
-
-previous = val_data[:-1]
-next_tokens = val_data[1:]
-
-validation_counts = counts[
-    previous,
-    next_tokens
-]
-
-unseen = (validation_counts == 0).sum().item()
-
-print("Total validation transitions:", len(validation_counts))
-print("Unseen transitions:", unseen)
-
-
-print("\nLaplace Smoothing Comparison")
-print("-----------------------------")
-
-for alpha in [0.01, 0.1, 1.0, 10.0]:
-
-    smoothed_counts = counts.float() + alpha
-
-    smoothed_probs = smoothed_counts / smoothed_counts.sum(
-        dim=1,
-        keepdim=True
-    )
-
-    loss, perplexity = evaluate_bigram(
-        smoothed_probs,
-        val_data
-    )
-
-    print(
-        f"Alpha: {alpha:<5} "
-        f"Loss: {loss:.4f} "
-        f"Perplexity: {perplexity:.4f}"
-    )
-
-
-import matplotlib.pyplot as plt
-
-alphas = [0.01, 0.1, 1.0, 10.0]
-losses = []
-perplexities = []
-
-for alpha in alphas:
-    smoothed_counts = counts.float() + alpha
-    smoothed_probs = smoothed_counts / smoothed_counts.sum(
-        dim=1, keepdim=True
-    )
-
-    loss, perplexity = evaluate_bigram(smoothed_probs, val_data)
-
-    losses.append(loss)
-    perplexities.append(perplexity)
-
-plt.figure(figsize=(8, 5))
-plt.plot(alphas, losses, marker="o")
-plt.xscale("log")
-plt.xlabel("Smoothing Alpha")
-plt.ylabel("Validation Loss")
-plt.title("Effect of Laplace Smoothing on Bigram Model")
-plt.grid(True)
-plt.savefig("smoothing_comparison.png")
-plt.show()
+if __name__ == "__main__":
+    main()
